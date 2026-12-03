@@ -1,0 +1,235 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unlimited Image Link Generator</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;
+  font-family:Arial,sans-serif;
+  background:#0b1020;color:#fff;
+}
+.container{max-width:1050px;margin:auto}
+header{text-align:center;padding:25px 10px}
+h1{font-size:30px;margin:0 0 10px}
+header p{color:#aab4cc}
+.panel{
+  background:#151e33;padding:20px;
+  border:1px solid #293653;border-radius:16px;
+  margin-bottom:22px;
+}
+input{
+  width:100%;padding:13px;margin:8px 0 14px;
+  border-radius:9px;border:1px solid #354463;
+  background:#0c1426;color:white;
+}
+label{font-size:14px;color:#cbd5e1}
+button{
+  border:0;border-radius:9px;padding:12px 17px;
+  background:#5478ff;color:white;font-weight:bold;
+  cursor:pointer;margin:5px 4px 5px 0;
+}
+button:hover{opacity:.85}
+button.remove{background:#b83b50}
+button.download{background:#16865e}
+#gallery{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+  gap:18px;
+}
+.card{
+  background:#151e33;border:1px solid #293653;
+  border-radius:15px;padding:13px;overflow:hidden;
+}
+.card img.preview{
+  width:100%;height:220px;object-fit:cover;
+  border-radius:10px;background:#0b1020;
+}
+.card h3{font-size:16px;overflow-wrap:anywhere}
+.card a{color:#9db4ff;overflow-wrap:anywhere;font-size:13px}
+.qr{background:white;padding:10px;width:max-content;margin:15px auto;border-radius:8px}
+.qr img{display:block}
+.actions{text-align:center}
+.small{font-size:12px;color:#aab4cc}
+#empty{text-align:center;color:#aab4cc;padding:30px}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+  <h1>Unlimited Image Generator</h1>
+  <p>Upload images • Add links • Create QR codes • Export your page</p>
+</header>
+
+<section class="panel">
+  <label>Upload one or multiple images</label>
+  <input type="file" id="images" accept="image/*" multiple>
+
+  <label>Default destination link (optional)</label>
+  <input type="url" id="defaultLink"
+  value="https://www.encurtador.dev/redirecionamento/sl1nk.com/zh47eoc"
+  placeholder="https://example.com">
+
+  <button onclick="addImages()">＋ Add Images</button>
+  <button onclick="exportPage()" class="download">Download Complete HTML</button>
+  <p class="small">Each image can have its own title and destination link. There is no fixed image-count limit.</p>
+</section>
+
+<div id="gallery"></div>
+<div id="empty">Your uploaded images will appear here.</div>
+
+</div>
+
+<script>
+let items = [];
+let nextId = 1;
+
+function addImages(){
+  const files = [...document.getElementById('images').files];
+  if(!files.length){alert('Please select images first.');return;}
+
+  files.forEach(file=>{
+    if(!file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = e=>{
+      items.push({
+        id:nextId++,
+        title:file.name.replace(/\.[^/.]+$/,''),
+        image:e.target.result,
+        link:document.getElementById('defaultLink').value.trim()
+      });
+      render();
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById('images').value='';
+}
+
+function render(){
+  const gallery=document.getElementById('gallery');
+  const empty=document.getElementById('empty');
+  gallery.innerHTML='';
+  empty.style.display=items.length?'none':'block';
+
+  items.forEach(item=>{
+    const card=document.createElement('div');
+    card.className='card';
+    card.innerHTML=`
+      <img class="preview" src="${item.image}" alt="Preview">
+      <label>Image title</label>
+      <input class="titleInput" value="${escapeAttr(item.title)}">
+      <label>Destination URL</label>
+      <input class="linkInput" type="url" value="${escapeAttr(item.link)}" placeholder="https://example.com">
+      <div class="qr" id="qr-${item.id}"></div>
+      <div class="actions">
+        <button class="download" onclick="downloadQR(${item.id})">Download QR</button>
+        <button class="remove" onclick="removeItem(${item.id})">Remove</button>
+      </div>
+      <p class="small">QR code opens the destination link.</p>
+    `;
+    gallery.appendChild(card);
+
+    card.querySelector('.titleInput').addEventListener('input',e=>{
+      item.title=e.target.value;
+    });
+    card.querySelector('.linkInput').addEventListener('input',e=>{
+      item.link=e.target.value.trim();
+      makeQR(item);
+    });
+    makeQR(item);
+  });
+}
+
+function escapeAttr(s){
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;')
+    .replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function makeQR(item){
+  const target=document.getElementById('qr-'+item.id);
+  if(!target)return;
+  target.innerHTML='';
+  if(!/^https?:\/\/\S+$/i.test(item.link)){
+    target.textContent='Enter a valid link';
+    return;
+  }
+  new QRCode(target,{
+    text:item.link,
+    width:150,height:150,
+    correctLevel:QRCode.CorrectLevel.H
+  });
+}
+
+function removeItem(id){
+  items=items.filter(x=>x.id!==id);
+  render();
+}
+
+function downloadQR(id){
+  const item=items.find(x=>x.id===id);
+  const qr=document.querySelector('#qr-'+id+' img');
+  if(!qr){alert('Enter a valid URL first.');return;}
+  const a=document.createElement('a');
+  a.href=qr.src;
+  a.download=(item.title||'image')+'-QR.png';
+  a.click();
+}
+
+function exportPage(){
+  if(!items.length){alert('Please add at least one image.');return;}
+
+  const cards=items.map(item=>`
+    <article class="card">
+      <a href="${escapeAttr(item.link)}" target="_blank" rel="noopener noreferrer">
+        <img src="${item.image}" alt="${escapeAttr(item.title)}">
+      </a>
+      <h3>${escapeAttr(item.title)}</h3>
+      <div class="qr" id="qr-${item.id}"></div>
+    </article>
+  `).join('');
+
+  const output=`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Image Gallery</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
+<style>
+body{margin:0;padding:20px;background:#0b1020;color:white;font-family:Arial}
+h1{text-align:center}
+#gallery{max-width:1100px;margin:25px auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.card{background:#151e33;border:1px solid #293653;border-radius:15px;padding:14px;overflow-wrap:anywhere}
+.card img{width:100%;height:240px;object-fit:cover;border-radius:10px}
+.qr{background:white;padding:10px;width:max-content;margin:15px auto;border-radius:8px}
+</style>
+</head>
+<body>
+<h1>My Image Gallery</h1>
+<main id="gallery">${cards}</main>
+<script>
+${items.map(item=>`
+new QRCode(document.getElementById('qr-${item.id}'),{
+ text:${JSON.stringify(item.link)},width:150,height:150,
+ correctLevel:QRCode.CorrectLevel.H
+});`).join('\n')}
+<\/script>
+</body>
+</html>`;
+
+  const blob=new Blob([output],{type:'text/html'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='my-image-gallery.html';a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
